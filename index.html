@@ -1,10 +1,9 @@
-```html
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Mapa de Transformadores — Rede Elétrica</title>
+    <title>Mapa de Equipamentos — Rede Elétrica</title>
 
     <!-- Leaflet CSS Primário (Cloudflare) com Fallback Automático (jsDelivr) -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"
@@ -376,7 +375,7 @@
         }
 
         /* =====================================================================
-           6. RÓTULOS PERMANENTES (ZOOM >= 16 OU TRANSFORMADOR SELECIONADO)
+           6. RÓTULOS PERMANENTES CLICÁVEIS (ZOOM >= 16 OU SELECIONADO)
            ===================================================================== */
         .trafo-pill-label {
             background: rgba(10, 22, 26, 0.94) !important;
@@ -389,7 +388,7 @@
             letter-spacing: 0.02em;
             box-shadow: 0 3px 8px rgba(0, 0, 0, 0.82) !important;
             white-space: nowrap;
-            pointer-events: none;
+            cursor: pointer;
         }
 
         .trafo-pill-label::before {
@@ -633,7 +632,7 @@
     <section id="detail-sheet" class="detail-sheet" aria-live="polite">
         <div class="detail-header">
             <div class="detail-title-group">
-                <span class="detail-tag">TRANSFORMADOR</span>
+                <span class="detail-tag">EQUIPAMENTO</span>
                 <h2 id="detail-equipamento" class="detail-equipamento">TRF-000000</h2>
             </div>
             <button type="button" id="detail-close" class="detail-close" aria-label="Fechar detalhes">✕</button>
@@ -698,6 +697,33 @@
         let userMarker = null;
         let userAccuracyCircle = null;
         let hasInitialGPSCentered = false;
+
+        function normalizeSearchText(value) {
+            return String(value ?? '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/[-–—]/g, '')
+                .toLowerCase()
+                .trim();
+        }
+
+        function bindSelectableLabelClick(marker, eq) {
+            const attachClick = () => {
+                const tooltip = marker.getTooltip();
+                const el = tooltip && tooltip.getElement();
+                if (el && !el.dataset.boundSelect) {
+                    el.dataset.boundSelect = 'true';
+                    L.DomEvent.disableClickPropagation(el);
+                    el.addEventListener('click', (ev) => {
+                        ev.stopPropagation();
+                        selectAndFocusEquipamento(eq, false);
+                    });
+                }
+            };
+
+            marker.on('tooltipopen', attachClick);
+            marker.on('add', () => setTimeout(attachClick, 0));
+        }
 
         /**
          * =====================================================================
@@ -829,8 +855,8 @@
                 item._lng = lng;
                 item._eqStr = eqStr;
                 item._circStr = circStr;
-                item._eqLower = eqStr.toLowerCase();
-                item._circLower = circStr.toLowerCase();
+                item._eqNorm = normalizeSearchText(eqStr);
+                item._circNorm = normalizeSearchText(circStr);
 
                 validEquipamentos.push(item);
 
@@ -969,10 +995,12 @@
                 if (showLabels && eq._eqStr) {
                     marker.bindTooltip(escapeHTML(eq._eqStr), {
                         permanent: true,
+                        interactive: true,
                         direction: 'top',
                         offset: [0, -20],
                         className: 'trafo-pill-label'
                     });
+                    bindSelectableLabelClick(marker, eq);
                 }
 
                 marker.on('click', () => selectAndFocusEquipamento(eq, false));
@@ -999,12 +1027,15 @@
             if (eq._eqStr) {
                 marker.bindTooltip(escapeHTML(eq._eqStr), {
                     permanent: true,
+                    interactive: true,
                     direction: 'top',
                     offset: [0, -24],
                     className: 'trafo-pill-label selected'
                 });
+                bindSelectableLabelClick(marker, eq);
             }
 
+            marker.on('click', () => selectAndFocusEquipamento(eq, false));
             marker.addTo(selectedMarkerLayer);
             openDetailSheet(eq);
 
@@ -1087,18 +1118,18 @@
                     return;
                 }
 
-                const q = rawQuery.toLowerCase();
+                const q = normalizeSearchText(rawQuery);
                 const exactMatches = [];
                 const prefixMatches = [];
                 const partialMatches = [];
 
                 for (let i = 0; i < validEquipamentos.length; i++) {
                     const item = validEquipamentos[i];
-                    if (item._eqLower === q) {
+                    if (item._eqNorm === q) {
                         exactMatches.push(item);
-                    } else if (item._eqLower.startsWith(q)) {
+                    } else if (item._eqNorm.startsWith(q)) {
                         prefixMatches.push(item);
-                    } else if (item._eqLower.includes(q) || item._circLower.includes(q)) {
+                    } else if (item._eqNorm.includes(q) || item._circNorm.includes(q)) {
                         partialMatches.push(item);
                     }
 
@@ -1453,4 +1484,3 @@
     </script>
 </body>
 </html>
-```
